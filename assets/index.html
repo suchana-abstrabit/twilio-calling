@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Twilio Call Client</title>
+    <script src="/twilio.min.js"></script>
+    <style>
+      body {
+        font-family: sans-serif;
+        background: #f4f4f4;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100vh;
+        margin: 0;
+      }
+      .container {
+        background: white;
+        padding: 2rem;
+        border-radius: 8px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        max-width: 400px;
+        width: 100%;
+      }
+      h1 {
+        margin-bottom: 1rem;
+        font-size: 1.5rem;
+      }
+      #status {
+        padding: 0.5rem;
+        margin-bottom: 1rem;
+        border-radius: 4px;
+        text-align: center;
+        background: #f0f0f0;
+      }
+      input {
+        width: 100%;
+        padding: 0.5rem;
+        margin-bottom: 1rem;
+        box-sizing: border-box;
+        border: 1px solid #ddd;
+        border-radius: 4px;
+      }
+      #callBtn,
+      #hangupBtn {
+        width: 100%;
+        padding: 0.75rem;
+        font-size: 1rem;
+        border: none;
+        border-radius: 4px;
+        color: white;
+        cursor: pointer;
+      }
+      #callBtn {
+        background: #0068fc;
+      }
+      #hangupBtn {
+        background: #d61f1f;
+        margin-top: 0.5rem;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>Twilio Browser Client</h1>
+      <div id="status">Loading SDK...</div>
+      <input
+        type="tel"
+        id="phoneNumber"
+        placeholder="Enter phone number"
+        value="+13074486464"
+      />
+      <button id="callBtn" disabled>📞 Call</button>
+      <button id="hangupBtn" disabled>❌ Hang Up</button>
+    </div>
+
+    <script>
+      window.addEventListener("DOMContentLoaded", function () {
+        if (
+          (typeof Twilio === "undefined") |
+          (typeof Twilio.Device === "undefined")
+        ) {
+          document.getElementById("status").textContent =
+            "❌ Twilio SDK failed to load";
+          console.error("Twilio SDK not loaded");
+          return;
+        }
+
+        const { Device } = Twilio;
+        let device;
+        let activeCall;
+
+        const statusEl = document.getElementById("status");
+        const callBtn = document.getElementById("callBtn");
+        const hangupBtn = document.getElementById("hangupBtn");
+        const phoneInput = document.getElementById("phoneNumber");
+
+        async function initializeDevice() {
+          statusEl.textContent = "🔄 Getting access token...";
+          try {
+            const response = await fetch("/token");
+            if (!response.ok)
+              throw new Error(`Server error getting token: ${response.status}`);
+
+            const data = await response.json();
+            if (!data.token) throw new Error("Token from server was empty.");
+
+            device = new Device(data.token, { logLevel: 1 });
+
+            device.on("registered", () => {
+              statusEl.textContent = "✅ Ready to make calls";
+              callBtn.disabled = false;
+            });
+
+            device.on("error", (error) => {
+              statusEl.textContent = `❌ Error: ${error.message}`;
+              console.error("Device Error:", error);
+              callBtn.disabled = true;
+            });
+
+            await device.register();
+          } catch (error) {
+            statusEl.textContent = `❌ Initialization Failed: ${error.message}`;
+            console.error("Initialization Error:", error);
+          }
+        }
+
+        async function makeCall() {
+          const number = phoneInput.value.trim();
+          if (!number || !device) return;
+
+          statusEl.textContent = `📞 Calling ${number}...`;
+          try {
+            const call = await device.connect({ params: { To: number } });
+            activeCall = call;
+
+            call.on("accept", () => {
+              statusEl.textContent = "📞 Call connected";
+              callBtn.disabled = true;
+              hangupBtn.disabled = false;
+            });
+
+            call.on("disconnect", () => {
+              statusEl.textContent = "✅ Call ended";
+              callBtn.disabled = false;
+              hangupBtn.disabled = true;
+              activeCall = null;
+            });
+          } catch (error) {
+            statusEl.textContent = `❌ Call failed: ${error.message}`;
+            console.error("Call Failed:", error);
+          }
+        }
+
+        function hangupCall() {
+          if (activeCall) activeCall.disconnect();
+        }
+
+        callBtn.addEventListener("click", makeCall);
+        hangupBtn.addEventListener("click", hangupCall);
+
+        initializeDevice();
+      });
+    </script>
+  </body>
+</html>
